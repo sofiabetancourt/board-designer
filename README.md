@@ -4,6 +4,10 @@ Turns a set of reference images plus a prompt into one HTML/CSS screen that foll
 
 Work in progress.
 
+## Model
+
+`gemini-helium`, picked on 2026-12-25 over `gemini-3.5-flash-lite` for its more detailed style descriptions. It was much slower (144 s against 8 s, one run each). `gemini-3.8-flash` was unavailable during testing.
+
 ## Versions
 
 Checked on 2026-12-23.

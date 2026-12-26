@@ -10,8 +10,11 @@ from google import genai
 # Read GEMINI_API_KEY from backend/.env into an environment variable.
 load_dotenv(Path(__file__).parent / ".env", encoding="utf-8-sig")
 
+# The model the app uses, picked in Phase 0. Change it here to switch.
+MODEL = "gemini-helium"
 
-def describe_images(image_paths: list[Path], prompt: str, model: str):
+
+def describe_images(image_paths: list[Path], prompt: str, model: str = MODEL):
     """Send a prompt and some images to Gemini. Returns the whole reply."""
     client = genai.Client()  # picks up GEMINI_API_KEY by itself
 
