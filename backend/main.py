@@ -3,11 +3,94 @@
     .venv\\Scripts\\python -m uvicorn main:app --reload
 """
 
-from fastapi import FastAPI
+import logging
+from io import BytesIO
+
+from fastapi import FastAPI, HTTPException, UploadFile
+from PIL import Image, ImageOps
+from pydantic import ValidationError
+
+import gemini_client
+import sessions
+from style_spec import StyleSpec
+
+MAX_IMAGES = 20
+MAX_BYTES = 10 * 1024 * 1024  # 10 MB per image
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+MAX_SIDE = 1024  # longest side, in pixels, after shrinking
 
 app = FastAPI()
+logger = logging.getLogger(__name__)
 
 
 @app.get("/")
 def hello():
     return {"message": "hello"}
+
+
+def read_image(file: UploadFile) -> bytes:
+    """Return the file's bytes, or reject it with an error message."""
+    # Read one byte past the limit: enough to know it's too big.
+    data = file.file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"{file.filename} is larger than 10 MB")
+
+    # Look at the contents, because a file name can lie.
+    try:
+        with Image.open(BytesIO(data)) as image:
+            image_format = image.format
+            image.verify()  # fails if the file is damaged
+    except Exception:
+        raise HTTPException(400, f"{file.filename} is not a readable image")
+
+    if image_format not in ALLOWED_FORMATS:
+        raise HTTPException(400, f"{file.filename} must be JPEG, PNG or WebP")
+
+    try:
+        return shrink_image(data)
+    except Exception:  # e.g. a file that is cut off halfway
+        raise HTTPException(400, f"{file.filename} is not a readable image")
+
+
+def shrink_image(data: bytes) -> bytes:
+    """Return a smaller JPEG copy of an image."""
+    with Image.open(BytesIO(data)) as original:
+        # Phone photos are often stored sideways with a "rotate me" note.
+        image = ImageOps.exif_transpose(original).convert("RGBA")
+
+    # Keeps the proportions, and never makes a small image bigger.
+    image.thumbnail((MAX_SIDE, MAX_SIDE))
+
+    # JPEG has no transparency, so put see-through areas on white.
+    background = Image.new("RGB", image.size, "white")
+    background.paste(image, mask=image)
+
+    output = BytesIO()
+    background.save(output, format="JPEG", quality=85)
+    return output.getvalue()
+
+
+@app.post("/api/sessions")
+def create_session(files: list[UploadFile]):
+    if len(files) > MAX_IMAGES:
+        raise HTTPException(400, f"Upload at most {MAX_IMAGES} images")
+
+    images = [read_image(file) for file in files]
+    session = sessions.create(images)
+    return {"session_id": session.id, "count": len(images)}
+
+
+@app.post("/api/sessions/{session_id}/analyze")
+def analyze(session_id: str) -> StyleSpec:
+    session = sessions.get(session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found. Please upload again.")
+
+    try:
+        session.style_spec = gemini_client.analyze_style(session.images)
+    except ValidationError:
+        raise HTTPException(502, "Gemini's answer was incomplete. Try again.")
+    except Exception as error:
+        logger.warning("Gemini call failed: %s", error)
+        raise HTTPException(503, "Gemini is unavailable right now. Try again.")
+    return session.style_spec
