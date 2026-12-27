@@ -3,6 +3,7 @@ import {
   analyzeBoard,
   generateScreen,
   iterateScreen,
+  wakeServer,
   type StyleSpec,
 } from './api'
 import ChatPanel, { type Version } from './ChatPanel'
@@ -64,13 +65,19 @@ function App() {
   async function run(work: () => Promise<void>) {
     setError('')
     try {
+      setStep('Connecting…')
+      await wakeServer(() => setStep('Waking up the server…'))
       await work()
       return true
     } catch (problem) {
       const message = problem instanceof Error ? problem.message : String(problem)
       // The server restarted and forgot us, so analyze again next time.
-      if (message.startsWith('Session not found')) setBoard(null)
-      setError(message)
+      if (message.startsWith('Session not found')) {
+        setBoard(null)
+        setError('The server restarted. Press Generate to start again.')
+      } else {
+        setError(message)
+      }
       return false
     } finally {
       setStep('')

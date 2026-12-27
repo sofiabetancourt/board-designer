@@ -35,6 +35,12 @@ design_limiter = RateLimiter()
 analysis_limiter = RateLimiter(DAILY_ANALYSES, VISITOR_ANALYSES, "board analyses")
 
 
+@app.get("/api/health")
+def health():
+    """Lets the page check that the server is awake. Costs no Gemini quota."""
+    return {"status": "ok"}
+
+
 def count_use(limiter: RateLimiter, request: Request) -> str:
     """Count one Gemini request against a limit. Returns who made it."""
     # Visitors are told apart by their network (IP) address.

@@ -8,6 +8,28 @@ export type StyleSpec = {
   notes: string
 }
 
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+// The free host puts the server to sleep when idle. This waits until it
+// answers, and calls onSlow if that takes more than 3 seconds.
+export async function wakeServer(onSlow: () => void) {
+  const timer = setTimeout(onSlow, 3000)
+  const giveUp = Date.now() + 2 * 60 * 1000
+  try {
+    while (Date.now() < giveUp) {
+      // While waking, the host may answer with its own page instead of ours.
+      const answer = await fetch('/api/health')
+        .then((response) => response.json())
+        .catch(() => null)
+      if (answer?.status === 'ok') return
+      await sleep(3000)
+    }
+    throw new Error('Could not reach the server.')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function post(url: string, body?: FormData | string) {
   const response = await fetch(url, {
     method: 'POST',
