@@ -5,8 +5,10 @@
 
 import logging
 from io import BytesIO
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, ValidationError
 
@@ -24,16 +26,13 @@ MAX_IMAGES = 20
 MAX_BYTES = 10 * 1024 * 1024  # 10 MB per image
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_SIDE = 1024  # longest side, in pixels, after shrinking
+# Where "npm run build" puts the finished frontend.
+FRONTEND_DIR = Path(__file__).parent.parent / "frontend" / "dist"
 
 app = FastAPI()
 logger = logging.getLogger(__name__)
 design_limiter = RateLimiter()
 analysis_limiter = RateLimiter(DAILY_ANALYSES, VISITOR_ANALYSES, "board analyses")
-
-
-@app.get("/")
-def hello():
-    return {"message": "hello"}
 
 
 def count_use(limiter: RateLimiter, request: Request) -> str:
@@ -174,3 +173,10 @@ def iterate(session_id: str, body: IterateRequest, request: Request):
         previous,
         body.feedback,
     )
+
+
+# Serve the built frontend. This goes last, so the /api addresses above are
+# matched first. While developing there may be no build, and Vite serves the
+# page instead.
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))

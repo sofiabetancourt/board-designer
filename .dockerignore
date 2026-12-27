@@ -1,0 +1,9 @@
+# Never copy these into the image.
+**/.env
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+backend/test_images
+.git
