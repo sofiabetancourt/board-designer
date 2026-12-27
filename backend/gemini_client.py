@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 
-from prompts import build_design_prompt
+from prompts import build_design_prompt, build_iterate_prompt
 from style_spec import StyleSpec
 
 # Read GEMINI_API_KEY from backend/.env into an environment variable.
@@ -74,6 +74,7 @@ NO_SCRIPTS = (
 
 def block_scripts(html: str) -> str:
     """Remove <script> tags and forbid any other way of running code."""
+    html = html.replace(NO_SCRIPTS, "")  # never add the rule twice
     html = re.sub(
         r"<script\b.*?</script\s*>", "", html, flags=re.IGNORECASE | re.DOTALL
     )
@@ -82,10 +83,19 @@ def block_scripts(html: str) -> str:
 
 
 def generate_screen(style: StyleSpec, request: str) -> str:
-    """Ask Gemini to design a screen. Tries twice before giving up."""
-    client = genai.Client()
-    prompt = build_design_prompt(style, request)
+    """Ask Gemini to design a new screen."""
+    return _ask_for_html(build_design_prompt(style, request))
 
+
+def iterate_screen(style: StyleSpec, html: str, feedback: str) -> str:
+    """Ask Gemini to change a screen. The images are not sent again."""
+    html = html.replace(NO_SCRIPTS, "")  # our own rule, not part of the design
+    return _ask_for_html(build_iterate_prompt(style, html, feedback))
+
+
+def _ask_for_html(prompt: str) -> str:
+    """Send a prompt and return the HTML. Tries twice before giving up."""
+    client = genai.Client()
     for _attempt in range(2):
         reply = client.interactions.create(model=MODEL, input=prompt)
         html = extract_html(reply.output_text or "")

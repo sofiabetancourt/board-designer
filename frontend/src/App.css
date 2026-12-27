@@ -86,3 +86,27 @@ textarea {
 .step {
   font-weight: 600;
 }
+
+.versions {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.versions button {
+  width: 100%;
+  text-align: left;
+}
+
+.versions button[aria-pressed='true'] {
+  outline: 2px solid #333;
+}
+
+.chat {
+  display: flex;
+  gap: 8px;
+}
+
+.chat input {
+  flex: 1;
+  font: inherit;
+}

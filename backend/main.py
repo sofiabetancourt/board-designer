@@ -100,19 +100,49 @@ class GenerateRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=1000)
 
 
-@app.post("/api/sessions/{session_id}/generate")
-def generate(session_id: str, body: GenerateRequest):
+class IterateRequest(BaseModel):
+    feedback: str = Field(min_length=1, max_length=1000)
+    version: int  # which version to change
+
+
+def find_analyzed_session(session_id: str) -> sessions.Session:
     session = sessions.get(session_id)
     if session is None:
         raise HTTPException(404, "Session not found. Please upload again.")
     if session.style_spec is None:
         raise HTTPException(400, "Analyze your board first.")
+    return session
 
+
+def design(session: sessions.Session, prompt: str, make_html, *args) -> dict:
+    """Get HTML from Gemini and save it as the session's next version."""
     try:
-        html = gemini_client.generate_screen(session.style_spec, body.prompt)
+        html = make_html(session.style_spec, *args)
     except gemini_client.IncompleteHtml:
         raise HTTPException(502, "The design came out incomplete. Try again.")
     except Exception as error:
         logger.warning("Gemini call failed: %s", error)
         raise HTTPException(503, "Gemini is unavailable right now. Try again.")
-    return {"html": html}
+    version = sessions.add_version(session, html, prompt)
+    return {"version": version.number, "html": version.html}
+
+
+@app.post("/api/sessions/{session_id}/generate")
+def generate(session_id: str, body: GenerateRequest):
+    session = find_analyzed_session(session_id)
+    return design(session, body.prompt, gemini_client.generate_screen, body.prompt)
+
+
+@app.post("/api/sessions/{session_id}/iterate")
+def iterate(session_id: str, body: IterateRequest):
+    session = find_analyzed_session(session_id)
+    if not 1 <= body.version <= len(session.versions):
+        raise HTTPException(404, "That version doesn't exist.")
+    previous = session.versions[body.version - 1].html
+    return design(
+        session,
+        body.feedback,
+        gemini_client.iterate_screen,
+        previous,
+        body.feedback,
+    )

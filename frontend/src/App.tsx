@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { analyzeBoard, generateScreen, type StyleSpec } from './api'
+import {
+  analyzeBoard,
+  generateScreen,
+  iterateScreen,
+  type StyleSpec,
+} from './api'
+import ChatPanel, { type Version } from './ChatPanel'
 import Preview from './Preview'
 import StylePanel from './StylePanel'
 import './App.css'
@@ -18,7 +24,9 @@ function App() {
     style: StyleSpec
   } | null>(null)
   const [prompt, setPrompt] = useState('')
-  const [html, setHtml] = useState('')
+  const [versions, setVersions] = useState<Version[]>([])
+  const [current, setCurrent] = useState(0) // number of the version shown
+  const html = versions.find((v) => v.number === current)?.html ?? ''
   // The loading message. Empty means nothing is running.
   const [step, setStep] = useState('')
   const busy = step !== ''
@@ -49,30 +57,57 @@ function App() {
 
   function clearResults() {
     setBoard(null)
-    setHtml('')
+    setVersions([])
   }
 
-  async function generate() {
+  // Runs a slow request, showing errors. Returns true if it worked.
+  async function run(work: () => Promise<void>) {
     setError('')
-    setHtml('')
     try {
-      // Only analyze if we haven't already done it for these images.
-      let current = board
-      if (!current) {
-        setStep('Analyzing your board…')
-        current = await analyzeBoard(images.map((image) => image.file))
-        setBoard(current)
-      }
-      setStep('Designing…')
-      setHtml(await generateScreen(current.sessionId, prompt))
+      await work()
+      return true
     } catch (problem) {
       const message = problem instanceof Error ? problem.message : String(problem)
       // The server restarted and forgot us, so analyze again next time.
       if (message.startsWith('Session not found')) setBoard(null)
       setError(message)
+      return false
     } finally {
       setStep('')
     }
+  }
+
+  function addVersion(version: Version) {
+    setVersions((list) => [...list, version])
+    setCurrent(version.number)
+  }
+
+  function generate() {
+    return run(async () => {
+      // Only analyze if we haven't already done it for these images.
+      let analyzed = board
+      if (!analyzed) {
+        setStep('Analyzing your board…')
+        analyzed = await analyzeBoard(images.map((image) => image.file))
+        setBoard(analyzed)
+        setVersions([]) // a new session starts counting from 1 again
+      }
+      setStep('Designing…')
+      const result = await generateScreen(analyzed.sessionId, prompt)
+      addVersion({ number: result.version, html: result.html, prompt })
+    })
+  }
+
+  async function iterate(feedback: string) {
+    if (!board) {
+      setError('Press Generate to start again.')
+      return false
+    }
+    return run(async () => {
+      setStep('Applying your feedback…')
+      const result = await iterateScreen(board.sessionId, feedback, current)
+      addVersion({ number: result.version, html: result.html, prompt: feedback })
+    })
   }
 
   function download() {
@@ -152,6 +187,13 @@ function App() {
         <>
           <Preview html={html} />
           <button onClick={download}>Download HTML</button>
+          <ChatPanel
+            versions={versions}
+            current={current}
+            busy={busy}
+            onSelect={setCurrent}
+            onSend={iterate}
+          />
         </>
       )}
     </main>

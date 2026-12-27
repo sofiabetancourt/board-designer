@@ -37,6 +37,16 @@ export async function analyzeBoard(files: File[]) {
 
 export async function generateScreen(sessionId: string, prompt: string) {
   const body = JSON.stringify({ prompt })
-  const { html } = await post(`/api/sessions/${sessionId}/generate`, body)
-  return html as string
+  const result = await post(`/api/sessions/${sessionId}/generate`, body)
+  return result as { version: number; html: string }
+}
+
+export async function iterateScreen(
+  sessionId: string,
+  feedback: string,
+  version: number,
+) {
+  const body = JSON.stringify({ feedback, version })
+  const result = await post(`/api/sessions/${sessionId}/iterate`, body)
+  return result as { version: number; html: string }
 }
