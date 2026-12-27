@@ -66,3 +66,23 @@ ul {
 .error {
   color: #b00020;
 }
+
+textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+  font: inherit;
+}
+
+.preview {
+  width: 100%;
+  height: 640px;
+  margin-top: 16px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.step {
+  font-weight: 600;
+}

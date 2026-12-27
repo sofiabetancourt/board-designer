@@ -1,9 +1,12 @@
 """The shape of a style description (the StyleSpec in PLAN.md)."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Colour(BaseModel):
+    # Gemini sometimes sends " #957EC9", so trim spaces before checking.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     hex: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$", description="e.g. #FF8DD2")
     weight: float = Field(ge=0, le=1, description="Share of the board, 0 to 1")
 

@@ -2,11 +2,13 @@
 
 import base64
 import mimetypes
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
 
+from prompts import build_design_prompt
 from style_spec import StyleSpec
 
 # Read GEMINI_API_KEY from backend/.env into an environment variable.
@@ -46,6 +48,50 @@ def analyze_style(images: list[bytes]) -> StyleSpec:
     )
     # Check the reply anyway: this raises an error if it doesn't fit.
     return StyleSpec.model_validate_json(reply.output_text)
+
+
+class IncompleteHtml(Exception):
+    """Gemini's reply didn't contain a whole HTML document."""
+
+
+def extract_html(reply: str) -> str | None:
+    """Return the HTML document inside a reply, or None if it isn't whole."""
+    # From the opening tag to the closing one. This drops any chat or
+    # ``` fences the model puts around the document.
+    match = re.search(
+        r"(<!DOCTYPE html|<html).*</html>", reply, re.IGNORECASE | re.DOTALL
+    )
+    return match.group(0) if match else None
+
+
+# A rule inside the page that tells the browser to run no scripts at all.
+# It stays in the downloaded file, where there is no sandbox.
+NO_SCRIPTS = (
+    '<meta http-equiv="Content-Security-Policy" '
+    "content=\"script-src 'none'; object-src 'none'\">"
+)
+
+
+def block_scripts(html: str) -> str:
+    """Remove <script> tags and forbid any other way of running code."""
+    html = re.sub(
+        r"<script\b.*?</script\s*>", "", html, flags=re.IGNORECASE | re.DOTALL
+    )
+    # Goes right after the first tag, so it applies to everything below.
+    return html.replace(">", ">" + NO_SCRIPTS, 1)
+
+
+def generate_screen(style: StyleSpec, request: str) -> str:
+    """Ask Gemini to design a screen. Tries twice before giving up."""
+    client = genai.Client()
+    prompt = build_design_prompt(style, request)
+
+    for _attempt in range(2):
+        reply = client.interactions.create(model=MODEL, input=prompt)
+        html = extract_html(reply.output_text or "")
+        if html:
+            return block_scripts(html)
+    raise IncompleteHtml
 
 
 def describe_images(image_paths: list[Path], prompt: str, model: str = MODEL):

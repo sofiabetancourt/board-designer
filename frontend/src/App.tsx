@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { analyzeBoard, type StyleSpec } from './api'
+import { analyzeBoard, generateScreen, type StyleSpec } from './api'
+import Preview from './Preview'
 import StylePanel from './StylePanel'
 import './App.css'
 
@@ -12,8 +13,15 @@ type BoardImage = { file: File; preview: string }
 function App() {
   // State: when one of these changes, React redraws the page.
   const [images, setImages] = useState<BoardImage[]>([])
-  const [style, setStyle] = useState<StyleSpec | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [board, setBoard] = useState<{
+    sessionId: string
+    style: StyleSpec
+  } | null>(null)
+  const [prompt, setPrompt] = useState('')
+  const [html, setHtml] = useState('')
+  // The loading message. Empty means nothing is running.
+  const [step, setStep] = useState('')
+  const busy = step !== ''
   const [error, setError] = useState('')
 
   function addFiles(files: FileList) {
@@ -25,7 +33,7 @@ function App() {
       .map((file) => ({ file, preview: URL.createObjectURL(file) }))
 
     setImages([...images, ...added])
-    setStyle(null) // the board changed, so the old style is out of date
+    clearResults() // the board changed, so the old results are out of date
     setError(
       added.length < files.length
         ? `Only JPEG, PNG or WebP images are added, up to ${MAX_IMAGES}.`
@@ -36,19 +44,45 @@ function App() {
   function removeImage(image: BoardImage) {
     URL.revokeObjectURL(image.preview) // free the memory
     setImages(images.filter((other) => other !== image))
-    setStyle(null)
+    clearResults()
   }
 
-  async function analyze() {
-    setBusy(true)
+  function clearResults() {
+    setBoard(null)
+    setHtml('')
+  }
+
+  async function generate() {
     setError('')
+    setHtml('')
     try {
-      setStyle(await analyzeBoard(images.map((image) => image.file)))
+      // Only analyze if we haven't already done it for these images.
+      let current = board
+      if (!current) {
+        setStep('Analyzing your board…')
+        current = await analyzeBoard(images.map((image) => image.file))
+        setBoard(current)
+      }
+      setStep('Designing…')
+      setHtml(await generateScreen(current.sessionId, prompt))
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : String(problem))
+      const message = problem instanceof Error ? problem.message : String(problem)
+      // The server restarted and forgot us, so analyze again next time.
+      if (message.startsWith('Session not found')) setBoard(null)
+      setError(message)
     } finally {
-      setBusy(false)
+      setStep('')
     }
+  }
+
+  function download() {
+    // Wrap the text in a temporary file, then click a link to it.
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'screen.html'
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -93,12 +127,33 @@ function App() {
         ))}
       </ul>
 
-      <button onClick={analyze} disabled={busy || images.length === 0}>
-        {busy ? 'Analyzing your board…' : 'Analyze board'}
+      <textarea
+        value={prompt}
+        onChange={(event) => setPrompt(event.target.value)}
+        placeholder="What should the screen be? e.g. habit-tracker dashboard"
+        maxLength={1000}
+        rows={2}
+      />
+      <button
+        onClick={generate}
+        disabled={busy || images.length === 0 || !prompt.trim()}
+      >
+        Generate
       </button>
 
+      {step && (
+        <p className="step" role="status">
+          {step}
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
-      {style && <StylePanel style={style} />}
+      {board && <StylePanel style={board.style} />}
+      {html && (
+        <>
+          <Preview html={html} />
+          <button onClick={download}>Download HTML</button>
+        </>
+      )}
     </main>
   )
 }

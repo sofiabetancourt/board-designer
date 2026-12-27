@@ -8,7 +8,7 @@ from io import BytesIO
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from PIL import Image, ImageOps
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 import gemini_client
 import sessions
@@ -94,3 +94,25 @@ def analyze(session_id: str) -> StyleSpec:
         logger.warning("Gemini call failed: %s", error)
         raise HTTPException(503, "Gemini is unavailable right now. Try again.")
     return session.style_spec
+
+
+class GenerateRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=1000)
+
+
+@app.post("/api/sessions/{session_id}/generate")
+def generate(session_id: str, body: GenerateRequest):
+    session = sessions.get(session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found. Please upload again.")
+    if session.style_spec is None:
+        raise HTTPException(400, "Analyze your board first.")
+
+    try:
+        html = gemini_client.generate_screen(session.style_spec, body.prompt)
+    except gemini_client.IncompleteHtml:
+        raise HTTPException(502, "The design came out incomplete. Try again.")
+    except Exception as error:
+        logger.warning("Gemini call failed: %s", error)
+        raise HTTPException(503, "Gemini is unavailable right now. Try again.")
+    return {"html": html}
