@@ -6,12 +6,18 @@
 import logging
 from io import BytesIO
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request, UploadFile
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, ValidationError
 
 import gemini_client
 import sessions
+from rate_limiter import (
+    DAILY_ANALYSES,
+    VISITOR_ANALYSES,
+    LimitReached,
+    RateLimiter,
+)
 from style_spec import StyleSpec
 
 MAX_IMAGES = 20
@@ -21,11 +27,24 @@ MAX_SIDE = 1024  # longest side, in pixels, after shrinking
 
 app = FastAPI()
 logger = logging.getLogger(__name__)
+design_limiter = RateLimiter()
+analysis_limiter = RateLimiter(DAILY_ANALYSES, VISITOR_ANALYSES, "board analyses")
 
 
 @app.get("/")
 def hello():
     return {"message": "hello"}
+
+
+def count_use(limiter: RateLimiter, request: Request) -> str:
+    """Count one Gemini request against a limit. Returns who made it."""
+    # Visitors are told apart by their network (IP) address.
+    visitor = request.client.host
+    try:
+        limiter.use(visitor)
+    except LimitReached as reached:
+        raise HTTPException(429, str(reached))  # 429: too many requests
+    return visitor
 
 
 def read_image(file: UploadFile) -> bytes:
@@ -81,17 +100,19 @@ def create_session(files: list[UploadFile]):
 
 
 @app.post("/api/sessions/{session_id}/analyze")
-def analyze(session_id: str) -> StyleSpec:
+def analyze(session_id: str, request: Request) -> StyleSpec:
     session = sessions.get(session_id)
     if session is None:
         raise HTTPException(404, "Session not found. Please upload again.")
 
+    visitor = count_use(analysis_limiter, request)
     try:
         session.style_spec = gemini_client.analyze_style(session.images)
     except ValidationError:
         raise HTTPException(502, "Gemini's answer was incomplete. Try again.")
     except Exception as error:
         logger.warning("Gemini call failed: %s", error)
+        analysis_limiter.refund(visitor)
         raise HTTPException(503, "Gemini is unavailable right now. Try again.")
     return session.style_spec
 
@@ -114,32 +135,39 @@ def find_analyzed_session(session_id: str) -> sessions.Session:
     return session
 
 
-def design(session: sessions.Session, prompt: str, make_html, *args) -> dict:
+def design(
+    request: Request, session: sessions.Session, prompt: str, make_html, *args
+) -> dict:
     """Get HTML from Gemini and save it as the session's next version."""
+    visitor = count_use(design_limiter, request)
     try:
         html = make_html(session.style_spec, *args)
     except gemini_client.IncompleteHtml:
         raise HTTPException(502, "The design came out incomplete. Try again.")
     except Exception as error:
         logger.warning("Gemini call failed: %s", error)
+        design_limiter.refund(visitor)
         raise HTTPException(503, "Gemini is unavailable right now. Try again.")
     version = sessions.add_version(session, html, prompt)
     return {"version": version.number, "html": version.html}
 
 
 @app.post("/api/sessions/{session_id}/generate")
-def generate(session_id: str, body: GenerateRequest):
+def generate(session_id: str, body: GenerateRequest, request: Request):
     session = find_analyzed_session(session_id)
-    return design(session, body.prompt, gemini_client.generate_screen, body.prompt)
+    return design(
+        request, session, body.prompt, gemini_client.generate_screen, body.prompt
+    )
 
 
 @app.post("/api/sessions/{session_id}/iterate")
-def iterate(session_id: str, body: IterateRequest):
+def iterate(session_id: str, body: IterateRequest, request: Request):
     session = find_analyzed_session(session_id)
     if not 1 <= body.version <= len(session.versions):
         raise HTTPException(404, "That version doesn't exist.")
     previous = session.versions[body.version - 1].html
     return design(
+        request,
         session,
         body.feedback,
         gemini_client.iterate_screen,
