@@ -14,8 +14,9 @@ from style_spec import StyleSpec
 # Read GEMINI_API_KEY from backend/.env into an environment variable.
 load_dotenv(Path(__file__).parent / ".env", encoding="utf-8-sig")
 
-# The model the app uses, picked in Phase 0. Change it here to switch.
-MODEL = "gemini-helium"
+# Change these to switch models.
+MODEL = "gemini-helium"  # analyzes the board and designs the first screen
+ITERATE_MODEL = "gemini-3.5-flash-lite"  # applies feedback, much faster
 
 STYLE_PROMPT = (
     "These images are a mood board. Describe the shared visual style so a "
@@ -84,20 +85,20 @@ def block_scripts(html: str) -> str:
 
 def generate_screen(style: StyleSpec, request: str) -> str:
     """Ask Gemini to design a new screen."""
-    return _ask_for_html(build_design_prompt(style, request))
+    return _ask_for_html(build_design_prompt(style, request), MODEL)
 
 
 def iterate_screen(style: StyleSpec, html: str, feedback: str) -> str:
     """Ask Gemini to change a screen. The images are not sent again."""
     html = html.replace(NO_SCRIPTS, "")  # our own rule, not part of the design
-    return _ask_for_html(build_iterate_prompt(style, html, feedback))
+    return _ask_for_html(build_iterate_prompt(style, html, feedback), ITERATE_MODEL)
 
 
-def _ask_for_html(prompt: str) -> str:
+def _ask_for_html(prompt: str, model: str) -> str:
     """Send a prompt and return the HTML. Tries twice before giving up."""
     client = genai.Client()
     for _attempt in range(2):
-        reply = client.interactions.create(model=MODEL, input=prompt)
+        reply = client.interactions.create(model=model, input=prompt)
         html = extract_html(reply.output_text or "")
         if html:
             return block_scripts(html)

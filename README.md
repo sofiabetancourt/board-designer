@@ -8,6 +8,8 @@ Work in progress.
 
 `gemini-helium`, picked on 2026-12-25 over `gemini-3.5-flash-lite` for its more detailed style descriptions. It was much slower (144 s against 8 s, one run each). `gemini-3.8-flash` was unavailable during testing.
 
+Feedback changes use `gemini-3.5-flash-lite` (decided 2026-12-27): on a test screen it took 36 s, while `gemini-helium` had not finished after 9 minutes.
+
 ## Versions
 
 Checked on 2026-12-23.
