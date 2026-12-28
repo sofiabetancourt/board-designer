@@ -10,6 +10,12 @@ Typography: {typography}
 Spacing and density: {density}
 Details: {notes}"""
 
+# Added when the palette was measured from the pixels and must be obeyed.
+COLOUR_RULE = """COLOUR RULE: use only the colours listed above, for every
+background, text, border, shadow, gradient and icon. You may make them
+see-through, but add no other colours, not even plain white or black. Pick pairs
+that keep text easy to read."""
+
 RULES = """RULES
 - Reply with one complete HTML document and nothing else.
 - It must start with <!DOCTYPE html> and end with </html>.
@@ -53,22 +59,29 @@ CURRENT SCREEN
 """
 
 
-def _style_block(style: StyleSpec) -> str:
+def _style_block(style: StyleSpec, only_these_colours: bool = False) -> str:
     palette = "\n".join(
         f"- {colour.hex} ({colour.weight:.0%})" for colour in style.palette
     )
-    return STYLE_BLOCK.format(
+    block = STYLE_BLOCK.format(
         palette=palette,
         mood=", ".join(style.mood_words),
         typography=style.typography,
         density=style.density,
         notes=style.notes,
     )
+    if only_these_colours:
+        block += "\n" + COLOUR_RULE
+    return block
 
 
-def build_design_prompt(style: StyleSpec, request: str) -> str:
+def build_design_prompt(
+    style: StyleSpec, request: str, only_these_colours: bool = False
+) -> str:
     return DESIGN_TEMPLATE.format(
-        request=request, style=_style_block(style), rules=RULES
+        request=request,
+        style=_style_block(style, only_these_colours),
+        rules=RULES,
     )
 
 

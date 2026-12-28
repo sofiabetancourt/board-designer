@@ -7,7 +7,7 @@ from sklearn.cluster import KMeans
 import numpy as np
 
 
-def extract_palette(images: list[bytes], k: int = 6) -> list[Colour]:
+def extract_palette(images: list[bytes], k: int = 8) -> list[Colour]:
     """Find the k main colours across all the images.
 
     images: each one is the contents of an image file (the shrunk JPEGs
@@ -23,6 +23,7 @@ def extract_palette(images: list[bytes], k: int = 6) -> list[Colour]:
     for data in images:
         img = Image.open(BytesIO(data))
         rgb = img.convert("RGB")
+        rgb.thumbnail((200, 200))
         array = np.asarray(rgb) 
         pixels = array.reshape(-1, 3)
         all_pixels.append(pixels)
