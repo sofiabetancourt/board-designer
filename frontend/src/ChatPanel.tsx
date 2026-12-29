@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Module from './Module'
 
 export type Version = { number: number; html: string; prompt: string }
 
@@ -19,8 +20,12 @@ function ChatPanel({ versions, current, busy, onSelect, onSend }: Props) {
   }
 
   return (
-    <section>
-      <h2>Versions</h2>
+    <Module
+      number="05"
+      title="Versions & refine"
+      tone="chrome"
+      tag={`${versions.length} saved`}
+    >
       <ol className="versions">
         {versions.map((version) => (
           <li key={version.number}>
@@ -28,7 +33,8 @@ function ChatPanel({ versions, current, busy, onSelect, onSend }: Props) {
               onClick={() => onSelect(version.number)}
               aria-pressed={version.number === current}
             >
-              <strong>v{version.number}</strong> {version.prompt}
+              <strong>v{version.number}</strong>
+              <span>{version.prompt}</span>
             </button>
           </li>
         ))}
@@ -48,9 +54,11 @@ function ChatPanel({ versions, current, busy, onSelect, onSend }: Props) {
           placeholder={`Change v${current}, e.g. less pink, bolder header`}
           maxLength={1000}
         />
-        <button disabled={busy || !feedback.trim()}>Send</button>
+        <button className="btn btn--pink" disabled={busy || !feedback.trim()}>
+          Send
+        </button>
       </form>
-    </section>
+    </Module>
   )
 }
 

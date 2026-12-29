@@ -7,6 +7,8 @@ import {
   type StyleSpec,
 } from './api'
 import ChatPanel, { type Version } from './ChatPanel'
+import Module from './Module'
+import Orb from './Orb'
 import Preview from './Preview'
 import StylePanel from './StylePanel'
 import './App.css'
@@ -137,72 +139,115 @@ function App() {
         addFiles(event.dataTransfer.files)
       }}
     >
-      <h1>Design Agent</h1>
-      <p>Turn your reference images into a screen.</p>
+      <div className="frame">
+        <header className="hero">
+          <div>
+            <h1>
+              <span>Design</span> <span className="outline">Agent</span>
+            </h1>
+            <p>Turn your reference images into a screen.</p>
+          </div>
+          <Orb />
+        </header>
 
-      <label className="dropzone">
-        Drop images here, or click to choose
-        <input
-          type="file"
-          accept={ALLOWED_TYPES.join(',')}
-          multiple
-          disabled={busy}
-          onChange={(event) => {
-            if (event.target.files) addFiles(event.target.files)
-            event.target.value = '' // lets you pick the same file again
-          }}
-        />
-      </label>
+        <Module
+          number="01"
+          title="Mood board"
+          tone="chrome"
+          tag={`${images.length} / ${MAX_IMAGES} images`}
+          className="upload-module"
+        >
+          <div className="dropzone">
+            <label>
+              <span>Drop images here, or click to choose</span>
+              <input
+                className="sr-only"
+                type="file"
+                accept={ALLOWED_TYPES.join(',')}
+                multiple
+                disabled={busy}
+                onChange={(event) => {
+                  if (event.target.files) addFiles(event.target.files)
+                  event.target.value = '' // lets you pick the same file again
+                }}
+              />
+              <span className="btn btn--ink">Choose files</span>
+            </label>
 
-      <ul className="thumbnails">
-        {images.map((image) => (
-          <li key={image.preview}>
-            <img src={image.preview} alt={image.file.name} />
+            {/* Outside the label, so clicking a picture doesn't open the picker. */}
+            {images.length > 0 && (
+              <ul className="thumbnails">
+                {images.map((image) => (
+                  <li key={image.preview}>
+                    <img src={image.preview} alt={image.file.name} />
+                    <button
+                      onClick={() => removeImage(image)}
+                      disabled={busy}
+                      aria-label={`Remove ${image.file.name}`}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Module>
+
+        <Module number="02" title="Screen prompt" tone="dark" className="prompt-module">
+          <div className="module-body">
+            <textarea
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              placeholder="What should the screen be? e.g. habit-tracker dashboard"
+              aria-label="What should the screen be?"
+              maxLength={1000}
+              rows={3}
+            />
             <button
-              onClick={() => removeImage(image)}
-              disabled={busy}
-              aria-label={`Remove ${image.file.name}`}
+              className="btn btn--cyan"
+              onClick={generate}
+              disabled={busy || images.length === 0 || !prompt.trim()}
             >
-              ×
+              ✦ Generate
             </button>
-          </li>
-        ))}
-      </ul>
 
-      <textarea
-        value={prompt}
-        onChange={(event) => setPrompt(event.target.value)}
-        placeholder="What should the screen be? e.g. habit-tracker dashboard"
-        maxLength={1000}
-        rows={2}
-      />
-      <button
-        onClick={generate}
-        disabled={busy || images.length === 0 || !prompt.trim()}
-      >
-        Generate
-      </button>
+            {step && (
+              <p className="step" role="status">
+                {step}
+              </p>
+            )}
+            {error && <p className="error">{error}</p>}
+          </div>
+        </Module>
 
-      {step && (
-        <p className="step" role="status">
-          {step}
-        </p>
-      )}
-      {error && <p className="error">{error}</p>}
-      {board && <StylePanel style={board.style} />}
-      {html && (
-        <>
-          <Preview html={html} />
-          <button onClick={download}>Download HTML</button>
-          <ChatPanel
-            versions={versions}
-            current={current}
-            busy={busy}
-            onSelect={setCurrent}
-            onSend={iterate}
-          />
-        </>
-      )}
+        {board && <StylePanel style={board.style} />}
+        {html && (
+          <>
+            <Module
+              number="04"
+              title="Preview"
+              tone="cobalt"
+              tag={`v${current}`}
+              className="preview-module"
+            >
+              <div className="module-body">
+                <button className="btn btn--cream" onClick={download}>
+                  Download HTML
+                </button>
+                <Preview html={html} />
+              </div>
+            </Module>
+            <ChatPanel
+              versions={versions}
+              current={current}
+              busy={busy}
+              onSelect={setCurrent}
+              onSend={iterate}
+            />
+          </>
+        )}
+      </div>
     </main>
   )
 }
